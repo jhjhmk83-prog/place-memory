@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6f5c">
+<title>장소기억</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f3ec,#141816);--card:light-dark(#ffffff,#1e2421);--ink:light-dark(#1a1f1c,#ecefe9);--muted:light-dark(#5f675f,#a3aca4);--line:light-dark(#e2ddd1,#2d3531);--main:#1f6f5c;--main2:light-dark(#dcefe7,#1d3a32);--pin:#e85d3a;--danger:#c0392b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--main);color:#fff}
+header h1{font:800 22px/1.1 "Gowun Dodum","Noto Sans KR",sans-serif;margin:0;letter-spacing:-.02em;flex:1}
+header button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:600 14px "Noto Sans KR",sans-serif;cursor:pointer}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:12px;font:600 15px "Noto Sans KR",sans-serif;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}
+.tabs button.on{color:var(--main);border-color:var(--main)}
+main{flex:1;position:relative;min-height:0}
+#mapView,#listView{position:absolute;inset:0}
+#map{position:absolute;inset:0;background:var(--main2)}
+.searchbar{position:absolute;z-index:500;top:12px;left:12px;right:12px;display:flex;gap:8px}
+.searchbar input{flex:1;font-size:16px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.searchbar button,.fab{border:0;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.15);padding:0 14px;font:600 14px "Noto Sans KR",sans-serif;cursor:pointer;min-height:44px}
+.results{position:absolute;z-index:510;top:62px;left:12px;right:12px;background:var(--card);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.18);overflow:hidden}
+.results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:10px 14px;font-size:14px;cursor:pointer}
+.hint{position:absolute;z-index:500;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:rgba(20,30,25,.85);color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;pointer-events:none}
+.fab{position:absolute;z-index:500;right:12px;bottom:calc(64px + env(safe-area-inset-bottom,0px));width:48px;padding:0;font-size:20px}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--main);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin.new{background:var(--pin);animation:drop .35s ease-out}
+@keyframes drop{from{transform:rotate(-45deg) translate(-14px,-14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pin.new{animation:none}}
+#listView{overflow-y:auto;padding:14px max(16px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom,0px))}
+.listtools{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.listtools input,.listtools select{font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.listtools input{flex:1 1 180px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.item{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.item .th{width:84px;height:84px;flex:none;border-radius:10px;background:var(--main2) center/cover;display:grid;place-items:center;color:var(--main);font-size:28px}
+.item h3{margin:0 0 2px;font-size:17px;line-height:1.3}
+.item p{margin:0;font-size:13px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tag{display:inline-block;font-size:12px;background:var(--main2);color:var(--main);border-radius:6px;padding:1px 7px;margin-top:4px;font-weight:600}
+.empty{text-align:center;color:var(--muted);padding:60px 20px}
+.sheetbg{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:560px;max-height:88svh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+@media(min-width:700px){.sheetbg{align-items:center}.sheet{border-radius:18px}}
+.sheet h2{margin:0 0 4px;font:800 24px/1.2 "Gowun Dodum","Noto Sans KR",sans-serif;letter-spacing:-.02em}
+.addr{color:var(--muted);font-size:14px;margin:0 0 12px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+.sheet input[type=text],.sheet textarea,.sheet select{width:100%;font:16px "Noto Sans KR",sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sheet textarea{min-height:80px;resize:vertical}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:6px}
+.photos .ph{position:relative;aspect-ratio:1;border-radius:10px;background:center/cover;border:1px solid var(--line)}
+.photos .ph button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:14px}
+.addph{aspect-ratio:1;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;color:var(--muted);cursor:pointer;font-size:13px;text-align:center}
+.row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.btn{flex:1;min-height:46px;border:0;border-radius:12px;font:600 15px "Noto Sans KR",sans-serif;cursor:pointer;padding:0 14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.btn.pri{background:var(--main);color:#fff}
+.btn.sec{background:var(--main2);color:var(--main)}
+.btn.dan{background:none;color:var(--danger);border:1px solid var(--danger)}
+.gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:10px -18px 6px;padding:0 18px}
+.gallery img{height:220px;max-width:85%;object-fit:cover;border-radius:12px;scroll-snap-align:center;flex:none;cursor:zoom-in}
+.memo{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px 12px;margin:8px 0}
+.meta{font-size:13px;color:var(--muted)}
+.nav3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.nav3 .btn{font-size:14px;padding:0 6px}
+.zoom{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.92);display:grid;place-items:center}
+.zoom img{max-width:100%;max-height:100%}
+.toast{position:fixed;z-index:1200;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
+.leaflet-container{font-family:"Noto Sans KR",sans-serif}
+.gate{position:fixed;inset:0;z-index:900;background:var(--bg);overflow-y:auto;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-left))}
+.gate .box{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+.gate h2{margin:0 0 6px;font:800 30px/1.15 "Gowun Dodum","Noto Sans KR",sans-serif;letter-spacing:-.02em;color:var(--main)}
+.gate p{color:var(--muted);font-size:14px;margin:0 0 8px}
+.gate input{width:100%;font:16px "Noto Sans KR",sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.err{color:var(--danger);font-size:14px;min-height:20px;margin-top:8px}
+.linkbtn{background:none;border:0;color:var(--main);font:600 14px "Noto Sans KR",sans-serif;cursor:pointer;padding:8px 0;margin-top:6px}
+.busy{position:fixed;z-index:1300;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;color:#fff;font-weight:600}
+.menu .btn{width:100%;flex:none;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>장소기억</h1>
+  <button id="menuBtn" type="button">설정</button>
+</header>
+<nav class="tabs">
+  <button type="button" id="tabMap" class="on">지도</button>
+  <button type="button" id="tabList">목록 <span id="count"></span></button>
+</nav>
+<main>
+  <section id="mapView">
+    <div id="map"></div>
+    <form class="searchbar" id="searchForm">
+      <input id="q" type="search" placeholder="장소·주소 검색 (예: 남산타워)" autocomplete="off">
+      <button type="submit">검색</button>
+    </form>
+    <div class="results" id="results" hidden></div>
+    <button class="fab" id="locBtn" type="button" title="내 위치">◎</button>
+    <div class="hint" id="hint">지도를 탭하면 그 위치를 저장할 수 있어요</div>
+  </section>
+  <section id="listView" hidden>
+    <div class="listtools">
+      <input id="filter" type="search" placeholder="이름·메모·주소로 찾기">
+      <select id="catFilter"><option value="">전체 분류</option></select>
+      <select id="sort"><option value="new">최근 저장순</option><option value="name">이름순</option><option value="near">가까운순</option></select>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<div class="gate" id="gateSetup" hidden>
+  <form class="box" id="setupForm">
+    <h2>구글 연결</h2>
+    <p>구글 클라우드에서 만든 OAuth 클라이언트 ID를 넣어 주세요. 이 기기에 한 번만 넣으면 돼요.</p>
+    <label for="sId">클라이언트 ID</label><input id="sId" type="text" placeholder="xxxx.apps.googleusercontent.com" required autocomplete="off">
+    <div class="row"><button class="btn pri" type="submit">연결</button></div>
+  </form>
+</div>
+
+<div class="gate" id="gateAuth" hidden>
+  <div class="box">
+    <h2>장소기억</h2>
+    <p>구글 계정으로 로그인하면 장소와 사진이 내 구글 드라이브의 '장소기억' 폴더에 저장돼요. 휴대폰과 PC 어디서나 같은 기록을 볼 수 있어요.</p>
+    <div class="row"><button class="btn pri" type="button" id="aBtn">구글로 로그인</button></div>
+    <div class="err" id="aErr"></div>
+    <p class="meta">이 앱은 자기가 만든 파일만 볼 수 있어요. 드라이브의 다른 파일에는 접근하지 않아요.</p>
+  </div>
+</div>
+
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="importIn" accept="application/json,.json" hidden>
+<div id="layer"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+{
+/* 구글 OAuth 클라이언트 ID: 채워 두면 어느 기기에서나 바로 로그인 화면이 떠요. 공개돼도 되는 값이에요. */
+const CONFIG={clientId:'885689441775-krel4nhku7sevuecvt8fttei0ga53i7n.apps.googleusercontent.com'};
+
+const CATS=['맛집','카페','여행','산책·자연','쇼핑','업무','기타'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)};
+const busy=on=>{let b=$('#busyEl');if(on){if(!b){b=document.createElement('div');b.id='busyEl';b.className='busy';document.body.appendChild(b)}b.textContent=on}else b?.remove()};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+
+/* ---------- Google Drive ---------- */
+let token=null,uid=null,places=[],me=null,ids=null;
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+const API='https://www.googleapis.com/drive/v3',UP='https://www.googleapis.com/upload/drive/v3';
+const clientId=()=>CONFIG.clientId||ls.get('pm-client');
+let tc=null,pending=null;
+function initGoogle(){
+  const id=clientId();
+  if(!id){$('#gateSetup').hidden=false;return}
+  $('#gateSetup').hidden=true;
+  if(!window.google?.accounts?.oauth2){return setTimeout(initGoogle,300)}
+  tc=google.accounts.oauth2.initTokenClient({client_id:id,scope:SCOPE,callback:r=>{
+    if(r.error){pending?.rej(new Error(r.error));pending=null;return}
+    token={v:r.access_token,exp:Date.now()+(r.expires_in-60)*1000};ls.set('pm-token',token);
+    pending?.res(token.v);pending=null;
+  },error_callback:e=>{pending?.rej(new Error(e.type||'popup'));pending=null}});
+  const t=ls.get('pm-token');
+  if(t&&t.exp>Date.now()){token=t;start()}else $('#gateAuth').hidden=false;
+}
+function askToken(prompt){return new Promise((res,rej)=>{pending={res,rej};tc.requestAccessToken({prompt})})}
+$('#setupForm').onsubmit=e=>{e.preventDefault();ls.set('pm-client',$('#sId').value.trim());initGoogle()};
+$('#aBtn').onclick=async()=>{
+  $('#aErr').textContent='';
+  try{await askToken(ls.get('pm-signed')?'':'consent');ls.set('pm-signed',1);start()}
+  catch(err){$('#aErr').textContent=/popup/i.test(err.message)?'로그인 창이 막혔어요. 팝업을 허용해 주세요.':'로그인하지 못했어요: '+err.message}
+};
+function start(){$('#gateAuth').hidden=true;uid=1;load()}
+
+async function api(url,opt={},retry=true){
+  if(!token||token.exp<Date.now()){
+    if(!retry)throw new Error('login');
+    $('#gateAuth').hidden=false;uid=null;throw new Error('다시 로그인해 주세요');
+  }
+  const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+token.v}});
+  if(r.status===401){token=null;ls.del('pm-token');$('#gateAuth').hidden=false;uid=null;throw new Error('로그인이 만료됐어요. 다시 로그인해 주세요')}
+  if(!r.ok)throw new Error(`드라이브 오류 ${r.status}`);
+  return r;
+}
+async function findOne(q){
+  const r=await api(`${API}/files?q=${encodeURIComponent(q+' and trashed=false')}&fields=files(id,name)&spaces=drive`);
+  return (await r.json()).files[0]?.id||null;
+}
+async function createMeta(meta){
+  const r=await api(`${API}/files?fields=id`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(meta)});
+  return (await r.json()).id;
+}
+async function multipart(meta,blob,type){
+  const fd=new FormData();
+  fd.append('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}));
+  fd.append('file',blob instanceof Blob?blob:new Blob([blob],{type}));
+  const r=await api(`${UP}/files?uploadType=multipart&fields=id`,{method:'POST',body:fd});
+  return (await r.json()).id;
+}
+async function ensure(){
+  if(ids)return ids;
+  const FOLDER='application/vnd.google-apps.folder';
+  const root=await findOne("appProperties has { key='pm' and value='root' }")||await createMeta({name:'장소기억',mimeType:FOLDER,appProperties:{pm:'root'}});
+  const photos=await findOne("appProperties has { key='pm' and value='photos' }")||await createMeta({name:'사진',mimeType:FOLDER,parents:[root],appProperties:{pm:'photos'}});
+  const data=await findOne("appProperties has { key='pm' and value='data' }")||await multipart({name:'places.json',parents:[root],appProperties:{pm:'data'}},JSON.stringify({app:'place-memory',v:3,places:[]}),'application/json');
+  return ids={root,photos,data};
+}
+async function readData(){
+  const {data}=await ensure();
+  const j=await (await api(`${API}/files/${data}?alt=media`,{cache:'no-store'})).json();
+  return Array.isArray(j.places)?j.places:[];
+}
+async function writeData(list){
+  const {data}=await ensure();
+  await api(`${UP}/files/${data}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({app:'place-memory',v:3,saved:new Date().toISOString(),places:list})});
+}
+/* 다른 기기에서 바뀐 내용을 덮어쓰지 않도록, 저장할 때마다 최신본을 읽고 한 곳만 바꿔 씁니다 */
+async function mutate(fn){const list=await readData();const out=fn(list);await writeData(out);places=out;drawMarkers();if(!$('#listView').hidden)drawList()}
+
+const photoCache=new Map();
+function photoUrl(id){
+  if(!photoCache.has(id))photoCache.set(id,api(`${API}/files/${id}?alt=media`).then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(()=>''));
+  return photoCache.get(id);
+}
+function hydrate(root){
+  root.querySelectorAll('[data-pid]').forEach(async el=>{
+    const u=await photoUrl(el.dataset.pid);if(!u)return;
+    if(el.tagName==='IMG')el.src=u;else{el.style.backgroundImage=`url('${u}')`;if(el.classList.contains('th'))el.textContent=''}
+  });
+}
+
+async function load(){
+  busy('드라이브에서 불러오는 중…');
+  try{
+    places=await readData();
+    drawMarkers();if(!$('#listView').hidden)drawList();
+    if(places.length&&!load.fitted){load.fitted=1;map.fitBounds(L.latLngBounds(places.map(p=>[p.lat,p.lng])).pad(.2),{maxZoom:16})}
+  }catch(err){toast(err.message)}
+  finally{busy(false)}
+}
+async function upload(blob){
+  const {photos}=await ensure();
+  const id=await multipart({name:`${new Date().toISOString().slice(0,10)}-${Math.random().toString(36).slice(2,8)}.jpg`,parents:[photos],mimeType:blob.type||'image/jpeg'},blob);
+  photoCache.set(id,Promise.resolve(URL.createObjectURL(blob)));
+  return id;
+}
+async function trash(fid){try{await api(`${API}/files/${fid}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})})}catch{}}
+async function savePlace(rec,items,removed){
+  const id=rec.id||crypto.randomUUID();
+  const photos=[];
+  for(const it of items)photos.push(it.path||await upload(it.blob));
+  const now=Date.now();
+  const row={id,name:rec.name,memo:rec.memo,cat:rec.cat,addr:rec.addr,lat:rec.lat,lng:rec.lng,photos,created:rec.created||now,updated:now};
+  await mutate(list=>{const i=list.findIndex(x=>x.id===id);if(i>=0)list[i]=row;else list.unshift(row);return list});
+  for(const f of removed)await trash(f);
+  return id;
+}
+async function deletePlace(p){
+  await mutate(list=>list.filter(x=>x.id!==p.id));
+  for(const f of p.photos)await trash(f);
+}
+
+/* ---------- Map ---------- */
+const map=L.map('map',{zoomControl:false}).setView([37.5665,126.978],13);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+const icon=cls=>L.divIcon({className:'',html:`<div class="pin ${cls}"></div>`,iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-28]});
+const layer=L.layerGroup().addTo(map);
+let temp=null;
+function drawMarkers(){
+  layer.clearLayers();
+  places.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:icon('')}).addTo(layer);m.bindTooltip(esc(p.name),{direction:'top',offset:[0,-28]});m.on('click',()=>openDetail(p.id))});
+  $('#count').textContent=places.length?`(${places.length})`:'';
+}
+map.on('click',e=>{
+  if(!uid)return;
+  $('#results').hidden=true;
+  if(temp)temp.remove();
+  temp=L.marker(e.latlng,{icon:icon('new')}).addTo(map);
+  openForm({lat:e.latlng.lat,lng:e.latlng.lng});
+});
+
+/* ---------- Geocoding (OpenStreetMap Nominatim) ---------- */
+async function reverse(lat,lng){
+  try{
+    const j=await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=ko&zoom=18`)).json();
+    const a=j.address||{};
+    const parts=[a.province||a.state,a.city||a.county,a.borough||a.city_district,a.suburb||a.quarter,a.road,a.house_number].filter(Boolean);
+    return {addr:parts.length>=3?[...new Set(parts)].join(' '):(j.display_name||''),poi:j.name||''};
+  }catch{return {addr:'',poi:''}}
+}
+$('#searchForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const q=$('#q').value.trim();if(!q)return;
+  const box=$('#results');box.hidden=false;box.innerHTML='<button type="button" disabled>검색 중…</button>';
+  try{
+    const c=map.getCenter();
+    const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ko&q=${encodeURIComponent(q)}&viewbox=${c.lng-1},${c.lat+1},${c.lng+1},${c.lat-1}`)).json();
+    if(!j.length){box.innerHTML='<button type="button" disabled>결과가 없어요. 다른 이름이나 주소로 검색해 보세요.</button>';return}
+    box.innerHTML=j.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(x.name||x.display_name.split(',')[0])}</b><br><span class="meta">${esc(x.display_name)}</span></button>`).join('');
+    box.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const x=j[b.dataset.i];box.hidden=true;map.setView([+x.lat,+x.lon],17);map.fire('click',{latlng:L.latLng(+x.lat,+x.lon)})});
+  }catch{box.innerHTML='<button type="button" disabled>검색에 실패했어요. 인터넷 연결을 확인해 주세요.</button>'}
+});
+$('#locBtn').onclick=()=>{
+  if(!navigator.geolocation)return toast('이 브라우저는 위치를 지원하지 않아요');
+  navigator.geolocation.getCurrentPosition(p=>{
+    me=[p.coords.latitude,p.coords.longitude];map.setView(me,17);
+    L.circleMarker(me,{radius:8,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1}).addTo(map);
+    toast('현재 위치로 이동했어요. 지도를 탭해 저장하세요');
+  },()=>toast('위치 권한을 허용해 주세요'),{enableHighAccuracy:true,timeout:10000});
+};
+
+/* ---------- Photos ---------- */
+function shrink(file,max=1600){
+  return new Promise(res=>{
+    const img=new Image();const u=URL.createObjectURL(file);
+    img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||file),'image/jpeg',.82)};
+    img.onerror=()=>{URL.revokeObjectURL(u);res(file)};
+    img.src=u;
+  });
+}
+
+/* ---------- Sheets ---------- */
+const closeSheet=()=>{$('#layer').innerHTML='';if(temp){temp.remove();temp=null}};
+function sheet(html){
+  $('#layer').innerHTML=`<div class="sheetbg"><div class="sheet" role="dialog">${html}</div></div>`;
+  const bg=$('#layer .sheetbg');bg.addEventListener('click',e=>{if(e.target===bg)closeSheet()});
+  return bg.firstElementChild;
+}
+
+function openForm(base){
+  const p=base.id?{...base}:{lat:base.lat,lng:base.lng,name:'',memo:'',cat:'기타',addr:'',photos:[]};
+  const items=p.photos.map(path=>({path}));
+  const removed=[];
+  sheet(`
+    <h2>${p.id?'장소 고치기':'이 장소 기억하기'}</h2>
+    <p class="addr" id="fAddr">${p.addr?esc(p.addr):'주소 찾는 중…'}</p>
+    <form id="f">
+      <label for="fName">이름</label>
+      <input type="text" id="fName" required placeholder="예: 비 오는 날 갔던 국수집">
+      <label for="fCat">분류</label>
+      <select id="fCat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select>
+      <label for="fMemo">메모</label>
+      <textarea id="fMemo" placeholder="무엇이 좋았는지, 다음에 할 것 등"></textarea>
+      <label for="fAddrIn">주소 (직접 고칠 수 있어요)</label>
+      <input type="text" id="fAddrIn">
+      <label>사진</label>
+      <div class="photos" id="fPhotos"></div>
+      <div class="row"><button type="button" class="btn sec" id="fCancel">취소</button><button type="submit" class="btn pri" id="fSave">저장</button></div>
+    </form>`);
+  $('#fName').value=p.name;$('#fMemo').value=p.memo;$('#fCat').value=p.cat;$('#fAddrIn').value=p.addr;
+  const drawPh=()=>{
+    $('#fPhotos').innerHTML=items.map((it,i)=>`<div class="ph" ${it.path?`data-pid="${esc(it.path)}"`:`style="background-image:url('${it.url}')"`}><button type="button" data-i="${i}" aria-label="사진 빼기">✕</button></div>`).join('')+`<div class="addph" id="addPh" role="button" tabindex="0">＋<br>사진 추가</div>`;
+    $('#fPhotos').querySelectorAll('.ph button').forEach(b=>b.onclick=()=>{const [it]=items.splice(+b.dataset.i,1);if(it.path)removed.push(it.path);drawPh()});
+    $('#addPh').onclick=()=>$('#fileIn').click();
+    hydrate($('#fPhotos'));
+  };
+  drawPh();
+  $('#fileIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs){const blob=await shrink(f);items.push({blob,url:URL.createObjectURL(blob)})}drawPh()};
+  if(!p.addr)reverse(p.lat,p.lng).then(r=>{if(!$('#fAddr'))return;$('#fAddr').textContent=r.addr||'주소를 찾지 못했어요 (직접 입력 가능)';if(!$('#fAddrIn').value)$('#fAddrIn').value=r.addr;if(!$('#fName').value&&r.poi)$('#fName').value=r.poi});
+  $('#fCancel').onclick=closeSheet;
+  $('#f').onsubmit=async e=>{
+    e.preventDefault();
+    const rec={...p,name:$('#fName').value.trim()||'이름 없는 장소',memo:$('#fMemo').value.trim(),cat:$('#fCat').value,addr:$('#fAddrIn').value.trim()};
+    busy(items.some(i=>i.blob)?'사진 올리는 중…':'저장 중…');
+    try{const id=await savePlace(rec,items,removed);closeSheet();await load();toast('드라이브에 저장했어요');openDetail(id)}
+    catch(err){toast('저장하지 못했어요: '+err.message)}
+    finally{busy(false)}
+  };
+}
+
+function openDetail(id){
+  const p=places.find(x=>x.id===id);if(!p)return;
+  const dest=encodeURIComponent(p.name);
+  const el=sheet(`
+    <h2>${esc(p.name)}</h2>
+    <p class="addr">${esc(p.addr||`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`)}</p>
+    <span class="tag">${esc(p.cat)}</span>
+    ${p.photos.length?`<div class="gallery">${p.photos.map(x=>`<img data-pid="${esc(x)}" alt="">`).join('')}</div>`:''}
+    ${p.memo?`<div class="memo">${esc(p.memo)}</div>`:''}
+    <p class="meta">${new Date(p.created).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'})}에 저장${me?` · 여기서 ${fmtDist(dist(me,[p.lat,p.lng]))}`:''}</p>
+    <label>다시 찾아가기 (길찾기)</label>
+    <div class="nav3">
+      <a class="btn pri" href="https://map.kakao.com/link/to/${dest},${p.lat},${p.lng}" target="_blank" rel="noopener">카카오맵</a>
+      <a class="btn pri" href="https://map.naver.com/index.nhn?elng=${p.lng}&elat=${p.lat}&etext=${dest}&menu=route" target="_blank" rel="noopener">네이버지도</a>
+      <a class="btn pri" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">구글지도</a>
+    </div>
+    <div class="row">
+      <button type="button" class="btn sec" id="dShow">지도에서 보기</button>
+      <button type="button" class="btn sec" id="dCopy">주소 복사</button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn sec" id="dEdit">고치기</button>
+      <button type="button" class="btn dan" id="dDel">삭제</button>
+    </div>`);
+  hydrate(el);
+  el.querySelectorAll('.gallery img').forEach(i=>i.onclick=()=>{const z=document.createElement('div');z.className='zoom';const im=document.createElement('img');im.src=i.src;z.appendChild(im);z.onclick=()=>z.remove();document.body.appendChild(z)});
+  $('#dShow').onclick=()=>{closeSheet();show('map');map.setView([p.lat,p.lng],17)};
+  $('#dCopy').onclick=async()=>{try{await navigator.clipboard.writeText(p.addr||`${p.lat},${p.lng}`);toast('주소를 복사했어요')}catch{toast('복사하지 못했어요')}};
+  $('#dEdit').onclick=()=>openForm(p);
+  $('#dDel').onclick=async e=>{
+    if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='한 번 더 누르면 삭제';return}
+    busy('삭제 중…');
+    try{await deletePlace(p);closeSheet();toast('삭제했어요')}
+    catch(err){toast('삭제하지 못했어요: '+err.message)}finally{busy(false)}
+  };
+}
+
+/* ---------- List ---------- */
+const dist=(a,b)=>{const R=6371e3,r=Math.PI/180,dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const fmtDist=m=>m<1000?`${Math.round(m)}m`:`${(m/1000).toFixed(m<10000?1:0)}km`;
+function drawList(){
+  const q=$('#filter').value.trim().toLowerCase(),c=$('#catFilter').value,s=$('#sort').value;
+  let xs=places.filter(p=>(!c||p.cat===c)&&(!q||(p.name+p.memo+p.addr).toLowerCase().includes(q)));
+  if(s==='name')xs.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  else if(s==='near'&&me)xs.sort((a,b)=>dist(me,[a.lat,a.lng])-dist(me,[b.lat,b.lng]));
+  else xs.sort((a,b)=>b.created-a.created);
+  $('#grid').innerHTML=xs.length?xs.map(p=>`<button type="button" class="item" data-id="${esc(p.id)}">
+    <span class="th" ${p.photos[0]?`data-pid="${esc(p.photos[0])}"`:''}>${p.photos[0]?'':'⌖'}</span>
+    <span><h3>${esc(p.name)}</h3><p>${esc(p.addr)}</p><span class="tag">${esc(p.cat)}</span>${me?` <span class="meta">${fmtDist(dist(me,[p.lat,p.lng]))}</span>`:''}</span></button>`).join('')
+    :`<div class="empty">${places.length?'조건에 맞는 장소가 없어요.':'아직 저장한 장소가 없어요.<br>지도 탭에서 원하는 곳을 눌러 첫 장소를 기억해 보세요.'}</div>`;
+  $('#grid').querySelectorAll('.item').forEach(b=>b.onclick=()=>openDetail(b.dataset.id));
+  hydrate($('#grid'));
+}
+$('#catFilter').innerHTML+=CATS.map(c=>`<option>${c}</option>`).join('');
+['#filter','#catFilter'].forEach(s=>$(s).addEventListener('input',drawList));
+$('#sort').addEventListener('change',()=>{if($('#sort').value==='near'&&!me){navigator.geolocation?.getCurrentPosition(p=>{me=[p.coords.latitude,p.coords.longitude];drawList()},()=>toast('위치 권한이 필요해요'))}drawList()});
+function show(v){
+  $('#mapView').hidden=v!=='map';$('#listView').hidden=v!=='list';
+  $('#tabMap').classList.toggle('on',v==='map');$('#tabList').classList.toggle('on',v==='list');
+  if(v==='map')setTimeout(()=>map.invalidateSize(),0);else drawList();
+}
+$('#tabMap').onclick=()=>show('map');$('#tabList').onclick=()=>show('list');
+
+/* ---------- 예전 버전(브라우저 저장) 데이터 ---------- */
+function localPlaces(){
+  return new Promise(res=>{
+    try{
+      const r=indexedDB.open('place-memory');
+      r.onupgradeneeded=()=>{r.transaction.abort();res([])};
+      r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains('places')){db.close();return res([])}const g=db.transaction('places').objectStore('places').getAll();g.onsuccess=()=>{db.close();res(g.result||[])};g.onerror=()=>res([])};
+      r.onerror=()=>res([]);
+    }catch{res([])}
+  });
+}
+async function importList(list,label){
+  let n=0;
+  for(const [i,p] of list.entries()){
+    if(typeof p.lat!=='number'||typeof p.lng!=='number')continue;
+    busy(`${label} ${i+1}/${list.length}…`);
+    const items=[];
+    for(const ph of p.photos||[])items.push({blob:typeof ph==='string'?await (await fetch(ph)).blob():ph});
+    await savePlace({name:p.name||'이름 없는 장소',memo:p.memo||'',cat:p.cat||'기타',addr:p.addr||'',lat:p.lat,lng:p.lng,created:p.created||Date.now()},items,[]);
+    n++;
+  }
+  return n;
+}
+
+/* ---------- 설정 메뉴 ---------- */
+const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+$('#menuBtn').onclick=async()=>{
+  const local=uid?await localPlaces():[];
+  sheet(`<div class="menu"><h2>설정</h2>
+    <p class="addr">${uid?`구글 드라이브 '장소기억' 폴더에 ${places.length}곳 저장됨`:'로그인 전이에요'}</p>
+    ${local.length?`<button type="button" class="btn pri" id="mMig">이 브라우저에 있던 ${local.length}곳을 드라이브로 옮기기</button>`:''}
+    <button type="button" class="btn sec" id="mExp">백업 파일 받기</button>
+    <button type="button" class="btn sec" id="mImp">백업 파일 불러오기</button>
+    ${uid?'<a class="btn sec" href="https://drive.google.com/drive/search?q=%EC%9E%A5%EC%86%8C%EA%B8%B0%EC%96%B5" target="_blank" rel="noopener">드라이브에서 폴더 보기</a><button type="button" class="btn dan" id="mOut">로그아웃</button>':''}
+    <button type="button" class="linkbtn" id="mCfg">구글 연결 정보 바꾸기</button>
+    <p class="meta">지도 © OpenStreetMap 기여자</p></div>`);
+  $('#mMig')&&($('#mMig').onclick=async()=>{
+    try{const n=await importList(local,'옮기는 중');busy(false);
+      await new Promise(r=>{const d=indexedDB.deleteDatabase('place-memory');d.onsuccess=d.onerror=d.onblocked=r});
+      closeSheet();await load();toast(`${n}곳을 드라이브로 옮겼어요`)}
+    catch(err){busy(false);toast('옮기다 멈췄어요: '+err.message)}
+  });
+  $('#mExp').onclick=async()=>{
+    busy('백업 만드는 중…');
+    try{
+      const data=[];
+      for(const p of places){const photos=[];for(const x of p.photos){try{photos.push(await b2d(await (await api(`${API}/files/${x}?alt=media`)).blob()))}catch{}}data.push({...p,photos})}
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'place-memory',v:2,places:data})],{type:'application/json'}));
+      a.download=`장소기억-백업-${new Date().toISOString().slice(0,10)}.json`;a.click();toast('백업 파일을 만들었어요');
+    }catch(err){toast('백업하지 못했어요: '+err.message)}finally{busy(false)}
+  };
+  $('#mImp').onclick=()=>$('#importIn').click();
+  $('#mOut')&&($('#mOut').onclick=()=>{try{google.accounts.oauth2.revoke(token.v)}catch{}token=null;uid=null;ids=null;ls.del('pm-token');ls.del('pm-signed');places=[];drawMarkers();closeSheet();$('#gateAuth').hidden=false});
+  $('#mCfg').onclick=()=>{if(CONFIG.clientId)return toast('이 앱에는 연결 정보가 내장돼 있어요');ls.del('pm-client');ls.del('pm-token');location.reload()};
+};
+$('#importIn').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!uid)return;
+  try{const j=JSON.parse(await f.text());const n=await importList(j.places||[],'불러오는 중');busy(false);closeSheet();await load();toast(`${n}곳을 불러왔어요`)}
+  catch(err){busy(false);toast('백업 파일을 읽지 못했어요')}
+};
+
+setTimeout(()=>{const h=$('#hint');if(h)h.style.opacity=0},7000);
+initGoogle();
+}
+</script>
+</body>
+</html>
