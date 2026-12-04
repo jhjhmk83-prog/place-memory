@@ -70,7 +70,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .nav3 .btn{font-size:14px;padding:0 6px}
 .zoom{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.92);display:grid;place-items:center}
 .zoom img{max-width:100%;max-height:100%}
-.toast{position:fixed;z-index:1200;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
+.toast{position:fixed;z-index:1200;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;width:max-content;max-width:min(92vw,520px);text-align:center;line-height:1.45}
 .leaflet-container{font-family:"Noto Sans KR",sans-serif}
 .gate{position:fixed;inset:0;z-index:900;background:var(--bg);overflow-y:auto;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-left))}
 .gate .box{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
@@ -146,7 +146,7 @@ const CONFIG={clientId:'885689441775-krel4nhku7sevuecvt8fttei0ga53i7n.apps.googl
 const CATS=['맛집','카페','여행','산책·자연','쇼핑','업무','기타'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)};
+const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),m.length>40?6000:2400)};
 const busy=on=>{let b=$('#busyEl');if(on){if(!b){b=document.createElement('div');b.id='busyEl';b.className='busy';document.body.appendChild(b)}b.textContent=on}else b?.remove()};
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 
@@ -307,13 +307,40 @@ $('#searchForm').addEventListener('submit',async e=>{
     box.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const x=j[b.dataset.i];box.hidden=true;map.setView([+x.lat,+x.lon],17);map.fire('click',{latlng:L.latLng(+x.lat,+x.lon)})});
   }catch{box.innerHTML='<button type="button" disabled>검색에 실패했어요. 인터넷 연결을 확인해 주세요.</button>'}
 });
-$('#locBtn').onclick=()=>{
-  if(!navigator.geolocation)return toast('이 브라우저는 위치를 지원하지 않아요');
-  navigator.geolocation.getCurrentPosition(p=>{
-    me=[p.coords.latitude,p.coords.longitude];map.setView(me,17);
-    L.circleMarker(me,{radius:8,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1}).addTo(map);
-    toast('현재 위치로 이동했어요. 지도를 탭해 저장하세요');
-  },()=>toast('위치 권한을 허용해 주세요'),{enableHighAccuracy:true,timeout:10000});
+let meMarker=null;
+function getPos(opt){return new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,opt))}
+async function locate(){
+  if(!navigator.geolocation)throw {msg:'이 브라우저는 위치 기능을 지원하지 않아요'};
+  try{return await getPos({enableHighAccuracy:true,timeout:8000,maximumAge:60000})}
+  catch(e){
+    if(e.code===1)throw {msg:'위치 권한이 막혀 있어요. 주소창 왼쪽 자물쇠 아이콘 → 위치 → 허용으로 바꾼 뒤 다시 눌러 주세요',denied:true};
+    try{return await getPos({enableHighAccuracy:false,timeout:12000,maximumAge:600000})}
+    catch(e2){throw {msg:e2.code===1?'위치 권한을 허용해 주세요':'기기에서 위치를 찾지 못했어요. PC라면 Windows 설정 → 개인 정보 → 위치를 켜 주세요',denied:e2.code===1}}
+  }
+}
+async function approx(){
+  const j=await (await fetch('https://get.geojs.io/v1/ip/geo.json')).json();
+  return {coords:{latitude:+j.latitude,longitude:+j.longitude,accuracy:5000},approx:true};
+}
+function showMe(p){
+  me=[p.coords.latitude,p.coords.longitude];
+  const acc=p.coords.accuracy||0;
+  if(meMarker)meMarker.remove();
+  meMarker=L.layerGroup([L.circle(me,{radius:acc,color:'#2a7de1',weight:1,fillOpacity:.12}),L.circleMarker(me,{radius:8,color:'#fff',weight:3,fillColor:'#2a7de1',fillOpacity:1})]).addTo(map);
+  map.setView(me,acc>2000?13:acc>300?15:17);
+}
+$('#locBtn').onclick=async()=>{
+  const btn=$('#locBtn');btn.disabled=true;btn.textContent='…';
+  try{
+    const p=await locate();showMe(p);
+    toast(p.coords.accuracy>300?`현재 위치로 이동했어요 (오차 약 ${fmtDist(p.coords.accuracy)}). 정확한 곳을 탭해 저장하세요`:'현재 위치로 이동했어요. 지도를 탭해 저장하세요');
+  }catch(err){
+    if(err.denied){toast(err.msg)}
+    else{
+      try{const p=await approx();showMe(p);toast('정확한 위치를 못 찾아 대략적인 동네로 이동했어요. '+err.msg)}
+      catch{toast(err.msg)}
+    }
+  }finally{btn.disabled=false;btn.textContent='◎'}
 };
 
 /* ---------- Photos ---------- */
@@ -430,7 +457,7 @@ function drawList(){
 }
 $('#catFilter').innerHTML+=CATS.map(c=>`<option>${c}</option>`).join('');
 ['#filter','#catFilter'].forEach(s=>$(s).addEventListener('input',drawList));
-$('#sort').addEventListener('change',()=>{if($('#sort').value==='near'&&!me){navigator.geolocation?.getCurrentPosition(p=>{me=[p.coords.latitude,p.coords.longitude];drawList()},()=>toast('위치 권한이 필요해요'))}drawList()});
+$('#sort').addEventListener('change',()=>{if($('#sort').value==='near'&&!me){locate().then(p=>{me=[p.coords.latitude,p.coords.longitude];drawList()}).catch(e=>toast(e.msg))}drawList()});
 function show(v){
   $('#mapView').hidden=v!=='map';$('#listView').hidden=v!=='list';
   $('#tabMap').classList.toggle('on',v==='map');$('#tabList').classList.toggle('on',v==='list');
